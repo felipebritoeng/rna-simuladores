@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neurônio artificial — simulador</title>
+<style>
+:root{color-scheme:light;--ink:#20362f;--muted:#54665d;--green:#256d43;--line:#dce6df;--pale:#eef6f0}
+*{box-sizing:border-box}body{margin:0;padding:20px;color:var(--ink);font:15px/1.45 system-ui,sans-serif;background:#fff}
+h1{font-size:clamp(20px,3.4vw,27px);line-height:1.2;margin:0 0 6px;color:#195735}p{margin:0 0 14px;color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(210px,1fr) minmax(280px,1.25fr);gap:18px}
+.controls,.result{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.control{display:grid;grid-template-columns:1fr 54px;gap:2px 10px;margin-bottom:12px}
+label{font-weight:600}output{font-variant-numeric:tabular-nums;text-align:right;color:#194c32;font-weight:650}
+input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--green)}
+select,button{font:inherit;min-height:34px;border-radius:7px;border:1px solid var(--line);background:white;color:var(--ink);padding:5px 10px}
+select{width:100%;margin:4px 0 12px}button{cursor:pointer;font-weight:600}
+button:hover{background:var(--pale)}:focus-visible{outline:3px solid #216ca7;outline-offset:3px}
+.formula{font-size:19px;margin:0 0 12px;font-weight:600;color:var(--green)}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.metric{background:var(--pale);border-radius:8px;padding:10px;font-size:13px;color:var(--muted)}
+.metric strong{display:block;color:#194c32;font-size:25px;font-variant-numeric:tabular-nums}
+#calc{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;min-height:44px}
+canvas{width:100%;height:190px;display:block;margin-top:6px}
+.note{font-size:12px;margin:10px 0 0}
+@media(max-width:560px){body{padding:12px}.layout{grid-template-columns:1fr}.controls,.result{padding:12px}}
+</style>
+</head>
+<body>
+<h1>Neurônio artificial</h1>
+<p>Altere as entradas, os pesos e o viés para observar o potencial de ativação e a saída.</p>
+<div class="layout">
+<section class="controls" aria-label="Parâmetros">
+<div class="control"><label for="x1">Entrada x₁</label><output id="ox1" for="x1"></output><input id="x1" type="range" min="-3" max="3" step=".1" value="2"></div>
+<div class="control"><label for="x2">Entrada x₂</label><output id="ox2" for="x2"></output><input id="x2" type="range" min="-3" max="3" step=".1" value="3"></div>
+<div class="control"><label for="w1">Peso w₁</label><output id="ow1" for="w1"></output><input id="w1" type="range" min="-3" max="3" step=".1" value="1"></div>
+<div class="control"><label for="w2">Peso w₂</label><output id="ow2" for="w2"></output><input id="w2" type="range" min="-3" max="3" step=".1" value="-1"></div>
+<div class="control"><label for="b">Viés b</label><output id="ob" for="b"></output><input id="b" type="range" min="-3" max="3" step=".1" value=".5"></div>
+<label for="activation">Função de ativação</label>
+<select id="activation"><option value="linear">Identidade</option><option value="sigmoid" selected>Sigmoide</option><option value="relu">ReLU</option><option value="step">Degrau</option></select>
+<button id="reset" type="button">Restaurar parâmetros</button>
+</section>
+<section class="result" aria-label="Resultados">
+<div class="formula">v = w₁x₁ + w₂x₂ + b</div>
+<div class="metrics" aria-live="polite"><div class="metric">Potencial v<strong id="potential"></strong></div><div class="metric">Saída y = f(v)<strong id="result"></strong></div></div>
+<div id="calc"></div>
+<canvas id="plot" role="img" aria-label="Gráfico da função de ativação e ponto de operação"></canvas>
+<p id="plotnote" class="note"></p>
+</section>
+</div>
+<script>
+"use strict";
+const ids=["x1","x2","w1","w2","b"];
+const $=id=>document.getElementById(id);
+const initial={x1:2,x2:3,w1:1,w2:-1,b:.5};
+const fmt=n=>Number(n).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:3});
+const f=(x,type)=>type==="sigmoid"?1/(1+Math.exp(-x)):type==="relu"?Math.max(0,x):type==="step"?(x>=0?1:0):x;
+function plot(v,type){
+ const c=$("plot"),w=Math.max(c.clientWidth,180),h=190,dpr=Math.max(1,window.devicePixelRatio||1);
+ c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);
+ const g=c.getContext("2d");if(!g)return;g.scale(dpr,dpr);
+ const m={l:36,r:14,t:16,b:28},range=Math.max(6,Math.ceil(Math.abs(v))+1);
+ const ymin=type==="linear"?-range:0,ymax=type==="linear"||type==="relu"?range:1.1;
+ const X=x=>m.l+(x+range)/(2*range)*(w-m.l-m.r),Y=y=>h-m.b-(y-ymin)/(ymax-ymin)*(h-m.t-m.b);
+ g.fillStyle="#fff";g.fillRect(0,0,w,h);g.strokeStyle="#dce6df";g.lineWidth=1;
+ for(let i=0;i<=4;i++){let x=-range+i*range/2;g.beginPath();g.moveTo(X(x),m.t);g.lineTo(X(x),h-m.b);g.stroke();}
+ for(let i=0;i<=4;i++){let y=ymin+i*(ymax-ymin)/4;g.beginPath();g.moveTo(m.l,Y(y));g.lineTo(w-m.r,Y(y));g.stroke();}
+ g.strokeStyle="#7d9084";g.beginPath();g.moveTo(X(0),m.t);g.lineTo(X(0),h-m.b);g.moveTo(m.l,Y(0));g.lineTo(w-m.r,Y(0));g.stroke();
+ g.strokeStyle="#226b43";g.lineWidth=2.5;g.beginPath();
+ for(let i=0;i<=360;i++){let x=-range+2*range*i/360,y=f(x,type);if(i===0)g.moveTo(X(x),Y(y));else g.lineTo(X(x),Y(y));}g.stroke();
+ g.beginPath();g.fillStyle="#aa442b";g.arc(X(v),Y(f(v,type)),5,0,Math.PI*2);g.fill();
+ g.font="11px system-ui";g.fillStyle="#53645c";g.textAlign="center";
+ [-range,0,range].forEach(x=>g.fillText(String(x),X(x),h-10));g.fillText("v",w-6,h-10);
+ g.textAlign="right";g.fillText(String(Number(ymax.toFixed(1))),m.l-5,m.t+3);g.fillText(String(ymin),m.l-5,h-m.b+3);
+}
+function update(){
+ const vls=Object.fromEntries(ids.map(id=>[id,Number($(id).value)]));
+ ids.forEach(id=>{$("o"+id).textContent=fmt(vls[id]);});
+ const {x1,x2,w1,w2,b}=vls,v=w1*x1+w2*x2+b,type=$("activation").value,y=f(v,type);
+ $("potential").textContent=fmt(v);$("result").textContent=fmt(y);
+ $("calc").textContent=fmt(w1)+" × ("+fmt(x1)+") + "+fmt(w2)+" × ("+fmt(x2)+") + ("+fmt(b)+") = "+fmt(v);
+ $("plotnote").textContent="Ponto de operação: v = "+fmt(v)+"; y = "+fmt(y)+".";
+ plot(v,type);
+}
+ids.forEach(id=>$(id).addEventListener("input",update));$("activation").addEventListener("change",update);
+$("reset").addEventListener("click",()=>{ids.forEach(id=>{$(id).value=initial[id]});$("activation").value="sigmoid";update()});
+window.addEventListener("resize",update);update();
+</script>
+</body>
+</html>
